@@ -6,8 +6,8 @@ from ._core import Field, UnsupportedPolarsExpression
 from ._frame import DataFrame, Table
 from ._snowflake import col, try_parse_json
 
-if pl.__version__ != "2.1.0" or pl.get_index_type() != pl.UInt32:
-    raise ImportError("snowpark-rs requires the 32-bit runtime of Polars 2.1.0")
+if pl.__version__ != "2.2.0" or pl.get_index_type() != pl.UInt32:
+    raise ImportError("snowpark-rs requires the 32-bit runtime of Polars 2.2.0")
 
 if TYPE_CHECKING:
     from ._session import Session as Session

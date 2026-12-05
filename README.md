@@ -158,7 +158,7 @@ Both forms produce a genuine `pl.Expr`. The native plugin reports a Polars
 The namespace also exposes `try_to_number()`, `typeof()`, `get_path(path)`,
 `is_null_value()`, `array_construct()` and `object_construct_keep_null()`.
 Use `is_null_value()` for JSON null and Polars `is_null()` for SQL `NULL`.
-The package pins Polars 2.1.0 and uses that release's 32-bit runtime.
+The package pins Polars 2.2.0 and uses that release's 32-bit runtime.
 `pyo3-polars` imports expressions at compilation time for the shared Rust
 translator. The expression format and plugin ABI are tied to that release.
 

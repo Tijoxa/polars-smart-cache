@@ -272,6 +272,7 @@ impl<'a> Translator<'a> {
                 partition_by,
                 order_by: None,
                 mapping: WindowMapping::GroupsToRows,
+                may_reorder: _,
             } if self.partition.is_none() => self.window(function, partition_by),
             Expr::Over { .. } => Err(self.error(
                 "Over",

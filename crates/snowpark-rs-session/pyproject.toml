@@ -1,6 +1,6 @@
 [project]
 name = "snowpark-rs-session"
-version = "0.1.0"
+version = "0.1.1"
 description = "Native Snowflake session backend for snowpark-rs"
 requires-python = ">=3.13"
 
