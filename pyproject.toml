@@ -1,13 +1,13 @@
 [project]
 name = "snowpark-rs"
-version = "0.1.1"
+version = "0.2.0"
 description = "Build parameterized Snowflake DataFrame queries from Python"
 readme = "README.md"
 authors = [
     { name = "Tijoxa", email = "92037181+Tijoxa@users.noreply.github.com" }
 ]
 requires-python = ">=3.13"
-dependencies = ["polars==2.2.0"]
+dependencies = ["polars>=2.2.0"]
 
 [project.optional-dependencies]
 session = ["pyarrow", "snowpark-rs-session==0.1.1", "tzdata"]
@@ -47,5 +47,5 @@ snowpark-rs-session = { workspace = true }
 members = ["crates/snowpark-rs-session"]
 
 [build-system]
-requires = ["maturin>=1.0,<2.0"]
-build-backend = "maturin"
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
