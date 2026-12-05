@@ -1,50 +1,27 @@
 [project]
-name = "snowpark-rs"
+name = "polars-smart-cache"
 version = "0.2.0"
-description = "Build parameterized Snowflake DataFrame queries from Python"
+description = "Incremental, partition-aware caching for Polars queries"
 readme = "README.md"
 authors = [
     { name = "Tijoxa", email = "92037181+Tijoxa@users.noreply.github.com" }
 ]
 requires-python = ">=3.13"
-dependencies = ["polars>=2.2.0"]
+dependencies = [
+    "polars[timezone]>=2.2.0,<3",
+    "polars-database>=0.1.2,<1",
+    "sqlglot>=30.38.0",
+]
 
 [project.optional-dependencies]
-session = ["pyarrow", "snowpark-rs-session==0.1.1", "tzdata"]
+adbc = ["adbc-driver-snowflake>=1.11.0"]
+snowflake = ["snowflake-connector-python[pyarrow]>=5.2.0"]
 
 [dependency-groups]
-dev = ["pytest", "snowflake-snowpark-python>=1.57.0"]
-
-[tool.maturin]
-bindings = "pyo3"
-features = ["python"]
-module-name = "snowpark_rs._core"
-python-packages = ["snowpark_rs"]
-python-source = "src"
+dev = ["pytest"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-
-[tool.uv]
-cache-keys = [
-    { file = "pyproject.toml" },
-    { file = "src/**/*.rs" },
-    { file = "src/snowpark_rs/*.py" },
-    { file = "src/snowpark_rs/*.pyi" },
-    { file = "Cargo.toml" },
-    { file = "Cargo.lock" },
-    { file = "crates/snowflake-ast/Cargo.toml" },
-    { file = "crates/snowflake-ast/src/**/*.rs" },
-]
-
-[tool.uv.dependency-groups]
-dev = { requires-python = ">=3.13,<3.15" }
-
-[tool.uv.sources]
-snowpark-rs-session = { workspace = true }
-
-[tool.uv.workspace]
-members = ["crates/snowpark-rs-session"]
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]

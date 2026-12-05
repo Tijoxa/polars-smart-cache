@@ -28,10 +28,15 @@ def changed_python_files(root: Path) -> list[str]:
 def main() -> None:
     event = json.load(sys.stdin)
     root = Path(__file__).resolve().parents[2]
-    checks = [("cargo", "fmt", "--all", "--", "--check")]
-    if paths := changed_python_files(root):
-        checks.append(("uvx", "ruff", "format", "--check", "--", *paths))
+    paths = changed_python_files(root)
+    if not paths:
+        print("{}")
+        return
 
+    checks = [
+        ["uvx", "ruff", "format", "--check", "--", *paths],
+        ["uvx", "ty", "check", "--", *paths],
+    ]
     failures = []
     for command in checks:
         try:
@@ -48,6 +53,7 @@ def main() -> None:
         except OSError as error:
             failures.append(f"`{' '.join(command)}`: {error}")
             continue
+
         if result.returncode:
             output = result.stdout.strip()
             if len(output) > 6_000:
@@ -57,12 +63,10 @@ def main() -> None:
             )
 
     diagnostics = "\n\n".join(failures)
-    if not failures:
+    if not diagnostics:
         response = {}
     elif event.get("stop_hook_active"):
-        response = {
-            "systemMessage": f"Formatting checks still failing\n\n{diagnostics}"
-        }
+        response = {"systemMessage": f"Python checks still failing\n\n{diagnostics}"}
     else:
         response = {"decision": "block", "reason": diagnostics}
     print(json.dumps(response))
