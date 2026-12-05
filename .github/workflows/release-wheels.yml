@@ -2,6 +2,11 @@ name: Release Python wheels
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (leave empty to use main)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -12,17 +17,37 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.plan.outputs.version }}
+      commit: ${{ steps.plan.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - id: plan
-        run: python .github/scripts/release_wheels.py plan
+        shell: bash
+        run: |
+          if [[ -n "$RELEASE_TAG" ]]; then
+            PYTHONPATH=.github/scripts python - <<'PY'
+          import os
+
+          from release_wheels import project_metadata, tag_name
+
+          project = project_metadata()
+          expected = tag_name(project["name"], project["version"])
+          selected = os.environ["RELEASE_TAG"]
+          if selected != expected:
+              raise SystemExit(f"Tag {selected!r} does not match project tag {expected!r}")
+          PY
+          fi
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          python .github/scripts/release_wheels.py plan
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
 
   build:
     needs: plan
@@ -31,6 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
@@ -47,7 +73,7 @@ jobs:
           retention-days: 7
 
   test:
-    needs: build
+    needs: [plan, build]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -56,6 +82,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
@@ -85,6 +112,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
@@ -94,7 +122,8 @@ jobs:
           name: wheel
           path: dist
       - name: Publish wheels from the release commit
-        run: python .github/scripts/release_wheels.py publish
+        run: GITHUB_SHA="$RELEASE_COMMIT" python .github/scripts/release_wheels.py publish
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_COMMIT: ${{ needs.plan.outputs.commit }}
           RELEASE_VERSION: ${{ needs.plan.outputs.version }}
