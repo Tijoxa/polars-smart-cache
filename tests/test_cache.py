@@ -10,7 +10,7 @@ import polars as pl
 from dateutil.relativedelta import relativedelta
 
 from polars_smart_cache import smart_cache
-from polars_smart_cache._snowflake import _SnowflakeLazyFrame
+from polars_smart_cache._database import _DatabaseLazyFrame
 
 JANUARY = date(2026, 1, 1)
 FEBRUARY = date(2026, 2, 1)
@@ -57,7 +57,7 @@ class SmartCacheTests(unittest.TestCase):
         manifest.write_text(json.dumps(state))
 
     def table(self):
-        return _SnowflakeLazyFrame.from_table(
+        return _DatabaseLazyFrame.from_table(
             self.rows.lazy(), "EXAMPLE", {"profile": "test"}
         )
 

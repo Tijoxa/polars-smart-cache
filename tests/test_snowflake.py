@@ -45,7 +45,7 @@ class SnowflakeWrapperTests(unittest.TestCase):
             pl, "scan_database", return_value=pl.LazyFrame({"ID": [1]})
         ) as scan:
             frame = wrapper("PUBLIC.PUBLIC.EXAMPLE").filter(pl.col("ID") == 1)
-        self.assertEqual(cast(Any, frame)._snowflake_table, "PUBLIC.PUBLIC.EXAMPLE")
+        self.assertEqual(cast(Any, frame)._cache_table, "PUBLIC.PUBLIC.EXAMPLE")
         table, uri = scan.call_args.args
         self.assertEqual(table, "PUBLIC.PUBLIC.EXAMPLE")
         self.assertEqual(uri, "snowflake://test%40example.com@test-account")

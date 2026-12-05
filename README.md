@@ -2,8 +2,8 @@
 
 Polars Smart Cache caches Polars query results locally as Hive-partitioned Parquet.
 It loads missing partitions on demand when you collect a query. It supports
-compatible Polars `LazyFrame` inputs and offers an optional Snowflake
-integration built on `polars.scan_database`, introduced in Polars 2.2.
+compatible Polars `LazyFrame` inputs and offers optional Snowflake and ClickHouse
+integrations built on `polars.scan_database`, introduced in Polars 2.2.
 
 ## Install
 
@@ -28,7 +28,7 @@ section in `~/.snowflake/config.toml` when the connections file is absent.
 or the profile named `default`. An explicit `connection_name` selects another
 TOML profile.
 
-## Cache a table scan
+## Cache a Snowflake table scan
 
 ```python
 import polars as pl
@@ -59,7 +59,7 @@ Years and months must be whole numbers and follow the UTC calendar from the
 time the data was written. Objects are applied as supplied to calculate the
 expiry. Duration strings must represent a positive duration.
 
-The plan hash includes the Snowflake table, connection context and upstream
+The plan hash includes the database table, connection context and upstream
 filters outside the partition columns. For example, putting `ID == 1` before
 `smart_cache()` creates a cache for that ID. Putting it after
 `smart_cache()` filters the cached result locally.
@@ -77,6 +77,63 @@ The standalone `smart_cache` function also accepts a supported Polars
 `LazyFrame` via `.pipe(smart_cache, ...)` or a Snowflake `SELECT` with a
 connection. For direct SQL calls, use `cache_key` to identify the connection
 context.
+
+## Cache a ClickHouse table scan
+
+Install the Python ADBC driver manager and the
+[ClickHouse ADBC driver](https://adbc-drivers.org/drivers/clickhouse/). In
+PowerShell, run these commands from your uv project:
+
+```powershell
+uv add "polars-smart-cache[clickhouse]"
+$env:ADBC_DRIVER_PATH = Join-Path $PWD '.venv/etc/adbc/drivers'
+uvx dbc install clickhouse
+```
+
+Keep `ADBC_DRIVER_PATH` set in the process running Python or your notebook
+kernel so ADBC can find the driver.
+
+`ClickHouse` (also exported as `ClickHouseWrapper`) reads named profiles from
+`~/.clickhouse-client/config.xml`. For example:
+
+```xml
+<config>
+  <connections_credentials>
+    <connection>
+      <name>local</name>
+      <hostname>127.0.0.1</hostname>
+      <port>9000</port>
+      <user>clickdb</user>
+      <password from_env="CLICKHOUSE_PASSWORD" />
+    </connection>
+  </connections_credentials>
+</config>
+```
+
+Set `CLICKHOUSE_PASSWORD` for this example. A password in the XML can also be
+used directly or as a fallback when its `from_env` variable is unset.
+`ClickHouse()` selects the profile named `default`. The ADBC connection uses
+HTTP on port 8123, or HTTPS on 8443 when the profile sets `<secure>1</secure>`.
+Use `http_port=` to override the HTTP(S) port. The XML `<port>` is for the
+native client.
+
+```python
+import polars as pl
+
+from polars_smart_cache import ClickHouse
+
+chw = ClickHouse(connection_name="local")
+table = chw("public.EXAMPLE")
+
+result = table.filter(pl.col("CATEGORY") == "A").smart_cache(
+    partition_by="CATEGORY",
+    cache_key="clickhouse-example",
+).collect()
+```
+
+Pass `database.table` on each call to select a database with the same profile.
+The optional XML `<database>` supplies the database for unqualified table names
+such as `chw("EXAMPLE")`.
 
 ## Development
 

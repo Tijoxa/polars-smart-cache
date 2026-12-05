@@ -9,8 +9,8 @@ from typing import Any
 import polars as pl
 from sqlglot import exp
 
+from ._database import ScopedScan, _DatabaseLazyFrame
 from ._partitions import Scope, ValueSet, intersect
-from ._snowflake import ScopedScan, _SnowflakeLazyFrame
 
 _FILTER_ERROR = "Partitioned smart_cache only accepts row-wise filters before the cache"
 _BOOLEAN_FILTERS = {
@@ -173,7 +173,7 @@ def _native_source(frame: pl.LazyFrame) -> tuple[pl.LazyFrame, str, list[pl.Expr
         frame._ldf.serialize_json(buffer)
     except pl.exceptions.PolarsError as error:
         raise ValueError(
-            f"{_FILTER_ERROR}. Use SnowflakeWrapper for database scans."
+            f"{_FILTER_ERROR}. Use SnowflakeWrapper or ClickHouse for database scans."
         ) from error
     root = json.loads(buffer.getvalue())
     filters = []
@@ -193,11 +193,11 @@ def _native_source(frame: pl.LazyFrame) -> tuple[pl.LazyFrame, str, list[pl.Expr
 
 def cache_plan(frame: pl.LazyFrame, columns: tuple[str, ...]) -> CachePlan:
     scan = None
-    if isinstance(frame, _SnowflakeLazyFrame):
+    if isinstance(frame, _DatabaseLazyFrame):
         if frame._cache_filters is None:
             raise ValueError(f"{_FILTER_ERROR}.")
         base = frame._cache_base
-        source_id = [frame._snowflake_table, frame._snowflake_context]
+        source_id = [frame._cache_table, frame._cache_context]
         filters = frame._cache_filters
         scan = frame._cache_scan
     else:

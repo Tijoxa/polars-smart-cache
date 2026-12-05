@@ -1,6 +1,6 @@
 [project]
 name = "polars-smart-cache"
-version = "0.2.2"
+version = "0.2.3"
 description = "Incremental, partition-aware caching for Polars queries"
 readme = "README.md"
 authors = [
@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 adbc = ["adbc-driver-snowflake>=1.11.0"]
+clickhouse = ["adbc-driver-manager>=1.13.0"]
 snowflake = ["snowflake-connector-python[pyarrow]>=5.2.0"]
 
 [dependency-groups]

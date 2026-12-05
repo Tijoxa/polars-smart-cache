@@ -299,7 +299,7 @@ wheels = [
 
 [[package]]
 name = "polars-smart-cache"
-version = "0.2.2"
+version = "0.2.3"
 source = { editable = "." }
 dependencies = [
     { name = "polars", extra = ["timezone"] },
@@ -312,6 +312,9 @@ dependencies = [
 adbc = [
     { name = "adbc-driver-snowflake" },
 ]
+clickhouse = [
+    { name = "adbc-driver-manager" },
+]
 snowflake = [
     { name = "snowflake-connector-python", extra = ["pyarrow"] },
 ]
@@ -323,6 +326,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "adbc-driver-manager", marker = "extra == 'clickhouse'", specifier = ">=1.13.0" },
     { name = "adbc-driver-snowflake", marker = "extra == 'adbc'", specifier = ">=1.11.0" },
     { name = "polars", extras = ["timezone"], specifier = ">=2.2.0,<3" },
     { name = "polars-database", specifier = ">=0.1.2,<1" },
@@ -330,7 +334,7 @@ requires-dist = [
     { name = "snowflake-connector-python", extras = ["pyarrow"], marker = "extra == 'snowflake'", specifier = ">=5.2.0" },
     { name = "sqlglot", specifier = ">=30.38.0" },
 ]
-provides-extras = ["adbc", "snowflake"]
+provides-extras = ["adbc", "clickhouse", "snowflake"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest" }]

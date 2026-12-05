@@ -19,6 +19,7 @@ from sqlglot import exp, parse_one
 from sqlglot.errors import ParseError
 
 from ._cache_plan import cache_plan
+from ._database import ScopedScan
 from ._hive_store import HiveStore, Manifest
 from ._partitions import (
     Scope,
@@ -29,7 +30,6 @@ from ._partitions import (
     predicate,
     sql_predicate,
 )
-from ._snowflake import ScopedScan
 
 _HIVE_NULL = "__HIVE_DEFAULT_PARTITION__"
 _HIVE_SAFE_BYTES = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
