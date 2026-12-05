@@ -114,6 +114,12 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
+      - name: Check out publication script from the workflow commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: release-workflow
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -122,8 +128,9 @@ jobs:
           name: wheel
           path: dist
       - name: Publish wheels from the release commit
-        run: GITHUB_SHA="$RELEASE_COMMIT" python .github/scripts/release_wheels.py publish
+        run: python release-workflow/.github/scripts/release_wheels.py publish
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_COMMIT: ${{ needs.plan.outputs.commit }}
+          RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_VERSION: ${{ needs.plan.outputs.version }}

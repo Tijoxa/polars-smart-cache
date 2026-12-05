@@ -8,6 +8,7 @@ import tempfile
 import tomllib
 from email import message_from_bytes
 from pathlib import Path
+from urllib.parse import quote
 from zipfile import ZipFile
 
 PROJECT = Path("pyproject.toml")
@@ -59,7 +60,7 @@ def wheel_asset(name: str, version: str, requires_python: str) -> Path:
     return wheel
 
 
-def publish(repository: str, commit: str, version: str) -> None:
+def publish(repository: str, commit: str, version: str, existing_tag: str = "") -> None:
     project = project_metadata()
     if project["version"] != version:
         raise ValueError(
@@ -68,11 +69,19 @@ def publish(repository: str, commit: str, version: str) -> None:
     name = project["name"]
     requires_python = project["requires-python"]
     tag = tag_name(name, version)
+    if existing_tag:
+        if existing_tag != tag:
+            raise ValueError(f"Expected project tag {tag}, got {existing_tag}")
+        ref = quote(f"refs/tags/{tag}", safe="")
+        tag_commit = gh("api", f"repos/{repository}/commits/{ref}", "--jq", ".sha")
+        if tag_commit != commit:
+            raise ValueError(f"Tag {tag} points to {tag_commit}, expected {commit}")
+
     release = releases(repository).get(tag)
     if release is not None:
         if not release["draft"]:
             return
-        if release["target_commitish"] != commit:
+        if not existing_tag and release["target_commitish"] != commit:
             raise ValueError(
                 f"Draft {tag} targets {release['target_commitish']}, expected {commit}"
             )
@@ -95,6 +104,7 @@ def publish(repository: str, commit: str, version: str) -> None:
         )
         files = [wheel, metadata]
         if release is None:
+            target = ("--verify-tag",) if existing_tag else ("--target", commit)
             gh(
                 "release",
                 "create",
@@ -103,8 +113,7 @@ def publish(repository: str, commit: str, version: str) -> None:
                 "--repo",
                 repository,
                 "--draft",
-                "--target",
-                commit,
+                *target,
                 "--title",
                 f"{name} {version}",
                 "--notes",
@@ -127,7 +136,11 @@ def publish(repository: str, commit: str, version: str) -> None:
                     repository,
                     "--clobber",
                 )
-    print(gh("release", "edit", tag, "--draft=false", "--repo", repository), flush=True)
+    backfill = ("--verify-tag", "--latest=false") if existing_tag else ()
+    print(
+        gh("release", "edit", tag, "--draft=false", "--repo", repository, *backfill),
+        flush=True,
+    )
 
 
 if __name__ == "__main__":
@@ -136,6 +149,11 @@ if __name__ == "__main__":
         case ["plan"]:
             plan(repository)
         case ["publish"]:
-            publish(repository, os.environ["GITHUB_SHA"], os.environ["RELEASE_VERSION"])
+            publish(
+                repository,
+                os.environ.get("RELEASE_COMMIT") or os.environ["GITHUB_SHA"],
+                os.environ["RELEASE_VERSION"],
+                os.environ.get("RELEASE_TAG", ""),
+            )
         case _:
             sys.exit("Usage: release_wheels.py plan|publish")
