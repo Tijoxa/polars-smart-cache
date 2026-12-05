@@ -5,7 +5,7 @@ import json
 import os
 from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import sleep, time
@@ -32,7 +32,11 @@ class Manifest(TypedDict):
 
 class HiveStore:
     def __init__(
-        self, data: Path, state: Path, signature: str, ttl: float | relativedelta | None
+        self,
+        data: Path,
+        state: Path,
+        signature: str,
+        ttl: timedelta | relativedelta | None,
     ) -> None:
         self.data = data
         self.state = state
@@ -83,17 +87,12 @@ class HiveStore:
         if self.ttl is not None:
             written_at = entry["written_at"]
             now = time()
-            if isinstance(self.ttl, relativedelta):
+            if isinstance(self.ttl, timedelta):
+                expired = now - written_at >= self.ttl.total_seconds()
+            else:
                 written = datetime.fromtimestamp(written_at, UTC)
-                try:
-                    expires = written + self.ttl
-                except (OverflowError, ValueError):
-                    # The positive calendar TTL extends beyond datetime.max.
-                    pass
-                else:
-                    if datetime.fromtimestamp(now, UTC) >= expires:
-                        return None
-            elif now - written_at >= self.ttl:
+                expired = datetime.fromtimestamp(now, UTC) >= written + self.ttl
+            if expired:
                 return None
         paths = [self._path(name) for name in entry["files"]]
         return paths if all(path.is_file() for path in paths) else None

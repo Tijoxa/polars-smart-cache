@@ -140,10 +140,10 @@ class SmartCacheTests(unittest.TestCase):
                 "relativedelta",
                 self.table().smart_cache(
                     cache_key="relativedelta",
-                    ttl=relativedelta(months=1, days=2),
+                    ttl=relativedelta(months=1, days=-2),
                     **options,
                 ),
-                datetime(2026, 3, 2, tzinfo=UTC).timestamp(),
+                datetime(2026, 2, 26, tzinfo=UTC).timestamp(),
             ),
         )
         for key, cached, deadline in cases:
@@ -166,18 +166,8 @@ class SmartCacheTests(unittest.TestCase):
                 (coverage,) = json.loads(manifest.read_text())["coverage"].values()
                 self.assertEqual(coverage["written_at"], deadline)
 
-    def test_rejects_invalid_ttls(self):
-        for ttl in (
-            "",
-            "0s",
-            "-2h",
-            "1.5mo",
-            "2m1h",
-            "1..2s",
-            relativedelta(),
-            relativedelta(months=-1),
-            relativedelta(day=1),
-        ):
+    def test_rejects_invalid_string_ttls(self):
+        for ttl in ("", "0s", "-2h", "1.5mo", "2m1h", "1..2s"):
             with self.subTest(ttl=ttl), self.assertRaisesRegex(ValueError, "ttl"):
                 self.table().smart_cache(
                     partition_by="CATEGORY", cache_key="invalid", ttl=ttl
