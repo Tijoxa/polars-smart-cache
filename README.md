@@ -35,8 +35,8 @@ import polars as pl
 
 from polars_smart_cache import SnowflakeWrapper
 
-snowflake = SnowflakeWrapper()
-table = snowflake("PUBLIC.PUBLIC.EXAMPLE")
+sw = SnowflakeWrapper()
+table = sw("PUBLIC.PUBLIC.EXAMPLE")
 
 cached = table.filter(pl.col("CATEGORY").is_in(["A", "B"])).smart_cache(
     partition_by=["CATEGORY", "NAME"],
