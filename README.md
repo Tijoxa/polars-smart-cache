@@ -93,8 +93,8 @@ uvx dbc install clickhouse
 Keep `ADBC_DRIVER_PATH` set in the process running Python or your notebook
 kernel so ADBC can find the driver.
 
-`ClickHouse` (also exported as `ClickHouseWrapper`) reads named profiles from
-`~/.clickhouse-client/config.xml`. For example:
+`ClickHouseWrapper` reads named profiles from `~/.clickhouse-client/config.xml`.
+For example:
 
 ```xml
 <config>
@@ -112,7 +112,7 @@ kernel so ADBC can find the driver.
 
 Set `CLICKHOUSE_PASSWORD` for this example. A password in the XML can also be
 used directly or as a fallback when its `from_env` variable is unset.
-`ClickHouse()` selects the profile named `default`. The ADBC connection uses
+`ClickHouseWrapper()` selects the profile named `default`. The ADBC connection uses
 HTTP on port 8123, or HTTPS on 8443 when the profile sets `<secure>1</secure>`.
 Use `http_port=` to override the HTTP(S) port. The XML `<port>` is for the
 native client.
@@ -120,9 +120,9 @@ native client.
 ```python
 import polars as pl
 
-from polars_smart_cache import ClickHouse
+from polars_smart_cache import ClickHouseWrapper
 
-chw = ClickHouse(connection_name="local")
+chw = ClickHouseWrapper(connection_name="local")
 table = chw("public.EXAMPLE")
 
 result = table.filter(pl.col("CATEGORY") == "A").smart_cache(

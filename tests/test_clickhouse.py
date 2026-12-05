@@ -4,7 +4,7 @@ from unittest.mock import patch
 import polars as pl
 import pytest
 
-from polars_smart_cache import ClickHouse
+from polars_smart_cache import ClickHouseWrapper
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ def clickhouse_config(tmp_path, monkeypatch):
 def test_qualified_tables_select_the_database_per_call(clickhouse_config, monkeypatch):
     clickhouse_config()
     monkeypatch.setenv("TEST_CLICKHOUSE_PASSWORD", "configured")
-    chw = ClickHouse(connection_name="local")
+    chw = ClickHouseWrapper(connection_name="local")
     with patch.object(pl, "scan_database", return_value=pl.LazyFrame()) as scan:
         for database, table in [("public", "EXAMPLE"), ("system", "tables")]:
             chw(f"{database}.{table}")
@@ -51,7 +51,7 @@ def test_cache_fetches_missing_partitions_in_the_selected_database(
 ):
     clickhouse_config("<database>public</database>")
     monkeypatch.delenv("TEST_CLICKHOUSE_PASSWORD", raising=False)
-    chw = ClickHouse(connection_name="local")
+    chw = ClickHouseWrapper(connection_name="local")
     rows = pl.LazyFrame({"CATEGORY": ["A", "B", None], "ID": [1, 2, 3]})
 
     with patch.object(pl, "scan_database", return_value=rows) as scan:

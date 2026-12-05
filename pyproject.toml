@@ -1,6 +1,6 @@
 [project]
 name = "polars-smart-cache"
-version = "0.2.3"
+version = "0.2.4"
 description = "Incremental, partition-aware caching for Polars queries"
 readme = "README.md"
 authors = [

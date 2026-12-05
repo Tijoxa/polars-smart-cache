@@ -299,7 +299,7 @@ wheels = [
 
 [[package]]
 name = "polars-smart-cache"
-version = "0.2.3"
+version = "0.2.4"
 source = { editable = "." }
 dependencies = [
     { name = "polars", extra = ["timezone"] },

@@ -145,6 +145,3 @@ class ClickHouseWrapper:
             )
 
         return _DatabaseLazyFrame.from_table(frame, table_sql, self._context, scan)
-
-
-ClickHouse = ClickHouseWrapper

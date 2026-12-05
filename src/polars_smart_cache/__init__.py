@@ -1,5 +1,5 @@
 from ._cache import smart_cache
-from ._clickhouse import ClickHouse, ClickHouseWrapper
+from ._clickhouse import ClickHouseWrapper
 from ._snowflake import SnowflakeWrapper
 
-__all__ = ["ClickHouse", "ClickHouseWrapper", "SnowflakeWrapper", "smart_cache"]
+__all__ = ["ClickHouseWrapper", "SnowflakeWrapper", "smart_cache"]

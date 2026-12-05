@@ -173,7 +173,7 @@ def _native_source(frame: pl.LazyFrame) -> tuple[pl.LazyFrame, str, list[pl.Expr
         frame._ldf.serialize_json(buffer)
     except pl.exceptions.PolarsError as error:
         raise ValueError(
-            f"{_FILTER_ERROR}. Use SnowflakeWrapper or ClickHouse for database scans."
+            f"{_FILTER_ERROR}. Use SnowflakeWrapper or ClickHouseWrapper for database scans."
         ) from error
     root = json.loads(buffer.getvalue())
     filters = []
