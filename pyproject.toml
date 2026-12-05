@@ -1,6 +1,6 @@
 [project]
 name = "polars-smart-cache"
-version = "0.2.0"
+version = "0.2.1"
 description = "Incremental, partition-aware caching for Polars queries"
 readme = "README.md"
 authors = [
@@ -11,6 +11,7 @@ dependencies = [
     "polars[timezone]>=2.2.0,<3",
     "polars-database>=0.1.2,<1",
     "sqlglot>=30.38.0",
+    "python-dateutil>=2.9.0.post0,<3",
 ]
 
 [project.optional-dependencies]

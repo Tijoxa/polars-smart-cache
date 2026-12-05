@@ -51,17 +51,25 @@ If category A is already cached, collecting this query only fetches the missing
 category B. Collecting without the category filter fills the rest of the same
 cache. The files are stored under
 `.smart_cache/example/<plan_hash>/CATEGORY=A/NAME=ALICE/`. Each amount of data
-fetched together has a TTL, one hour by default.
+fetched together stays cached without expiry by default (`ttl=None`).
+Enable expiry with a positive `timedelta`, a `relativedelta` such as
+`relativedelta(months=1, days=2)`, or a string like `"2h13m"` or `"1y2mo"`.
+String units can be combined in this order: `y`, `mo`, `d`, `h`, `m`, `s`.
+Years and months must be whole numbers and follow the UTC calendar from the
+time the data was written. A `relativedelta` uses relative fields with
+non-negative calendar and fixed durations.
 
 The plan hash includes the Snowflake table, connection context and upstream
 filters outside the partition columns. For example, putting `ID == 1` before
 `smart_cache()` creates a cache for that ID. Putting it after
 `smart_cache()` filters the cached result locally.
 
-Partition columns accept strings, integers and scale-zero decimals. Column
-names are sorted to determine Hive folder order. Upstream row-wise filters are
-supported. Apply projections, sorts and aggregations after the cache. Equality,
-membership and null tests on partition columns drive incremental fetches.
+Partition columns accept strings, integers and scale-zero decimals. Hive folders
+follow the order in `partition_by`. Reusing an existing cache with different
+partition columns or a different order raises a layout error.
+Upstream row-wise filters are supported. Apply projections, sorts and
+aggregations after the cache. Equality, membership and null tests on partition
+columns drive incremental fetches.
 Other supported partition filters, including range predicates, run locally on
 the materialized coverage.
 

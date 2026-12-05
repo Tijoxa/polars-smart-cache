@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import ntpath
+import re
 from collections.abc import Callable, Iterator, Sequence
 from datetime import timedelta
 from functools import lru_cache
@@ -11,6 +12,7 @@ from typing import Any, cast
 from urllib.parse import quote
 
 import polars as pl
+from dateutil.relativedelta import relativedelta
 from polars.io import FileProviderArgs
 from polars.io.plugins import register_io_source
 from sqlglot import exp, parse_one
@@ -31,6 +33,61 @@ from ._snowflake import ScopedScan
 
 _HIVE_NULL = "__HIVE_DEFAULT_PARTITION__"
 _HIVE_SAFE_BYTES = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+
+
+_DURATION_NUMBER = r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
+_TTL_PATTERN = re.compile(
+    r"(?:(?P<years>[0-9]+)y)?(?:(?P<months>[0-9]+)mo)?"
+    rf"(?:(?P<days>{_DURATION_NUMBER})d)?(?:(?P<hours>{_DURATION_NUMBER})h)?"
+    rf"(?:(?P<minutes>{_DURATION_NUMBER})m)?(?:(?P<seconds>{_DURATION_NUMBER})s)?"
+)
+
+
+def _parse_ttl(ttl: timedelta | relativedelta | str) -> float | relativedelta:
+    if isinstance(ttl, relativedelta):
+        absolute_fields = (
+            ttl.year,
+            ttl.month,
+            ttl.day,
+            ttl.hour,
+            ttl.minute,
+            ttl.second,
+            ttl.microsecond,
+            ttl.weekday,
+        )
+        if any(value is not None for value in absolute_fields):
+            raise ValueError("ttl must be a relative duration")
+        calendar_months = ttl.years * 12 + ttl.months
+        fixed = timedelta(
+            days=ttl.days,
+            hours=ttl.hours,
+            minutes=ttl.minutes,
+            seconds=ttl.seconds,
+            microseconds=ttl.microseconds,
+        )
+        if calendar_months < 0 or fixed < timedelta(0) or ttl.leapdays < 0:
+            raise ValueError("ttl must have non-negative calendar and fixed durations")
+        if calendar_months or (fixed and ttl.leapdays):
+            return relativedelta(months=calendar_months, leapdays=ttl.leapdays) + fixed
+        ttl = fixed
+    if isinstance(ttl, str):
+        match = _TTL_PATTERN.fullmatch(ttl)
+        if match is None:
+            raise ValueError(
+                f"Invalid ttl {ttl!r}; expected a duration like '2h13m' or '1y2mo'"
+            )
+        parts = match.groupdict(default="0")
+        years = int(parts.pop("years"))
+        months = int(parts.pop("months"))
+        try:
+            ttl = timedelta(**{name: float(value) for name, value in parts.items()})
+        except OverflowError as error:
+            raise ValueError("ttl is too large") from error
+        if years or months:
+            return relativedelta(years=years, months=months) + ttl
+    if ttl <= timedelta(0):
+        raise ValueError("ttl must be positive")
+    return ttl.total_seconds()
 
 
 def _hive_component(value: str) -> str:
@@ -85,26 +142,26 @@ def smart_cache(
     partition_by: str | Sequence[str],
     cache_key: str,
     cache_dir: str | Path = ".smart_cache",
-    ttl: timedelta = timedelta(hours=1),
+    ttl: timedelta | relativedelta | str | None = None,
     **scan_options: Any,
 ) -> pl.LazyFrame:
     """Scan a Snowflake SELECT or LazyFrame under cache_dir/cache_key/plan_hash.
 
-    Each partition column adds one level, ordered by column name. A LazyFrame
+    Each partition column adds one level in the supplied order. A LazyFrame
     can have row-wise filters before the cache. Filters on partition keys
     narrow the requested data without changing the dataset's identity.
+    By default, cached data does not expire. Set ttl to a positive timedelta,
+    relativedelta, or duration string such as "2h13m" or "1mo" to enable expiry.
     """
     names = (partition_by,) if isinstance(partition_by, str) else tuple(partition_by)
     if (
         not cache_key
         or not names
         or any(not isinstance(name, str) or not name for name in names)
-        or ttl <= timedelta(0)
     ):
-        raise ValueError(
-            "cache_key and partition_by must be nonempty and ttl must be positive"
-        )
-    columns = tuple(sorted(set(names)))
+        raise ValueError("cache_key and partition_by must be nonempty")
+    parsed_ttl = _parse_ttl(ttl) if ttl is not None else None
+    columns = tuple(dict.fromkeys(names))
 
     selections: list[Scope] = [{}]
     input_frame = query if isinstance(query, pl.LazyFrame) else None
@@ -139,7 +196,7 @@ def smart_cache(
         root / key_path / plan_hash,
         root / ".smart_cache_state" / key_path / plan_hash,
         signature,
-        ttl.total_seconds(),
+        parsed_ttl,
     )
 
     @lru_cache(maxsize=1)

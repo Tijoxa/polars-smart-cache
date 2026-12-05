@@ -10,6 +10,7 @@ from typing import Any, Literal, cast
 from urllib.parse import quote, urlencode
 
 import polars as pl
+from dateutil.relativedelta import relativedelta
 from polars.lazyframe.group_by import LazyGroupBy
 from sqlglot import exp, parse_one
 
@@ -133,7 +134,7 @@ class _SnowflakeLazyFrame(pl.LazyFrame):
         partition_by: str | Sequence[str],
         cache_key: str,
         cache_dir: str | Path = ".smart_cache",
-        ttl: timedelta = timedelta(hours=1),
+        ttl: timedelta | relativedelta | str | None = None,
     ) -> pl.LazyFrame:
         """Cache this scan using its table and upstream filters."""
         from ._cache import smart_cache

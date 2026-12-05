@@ -1,12 +1,13 @@
 import json
 import unittest
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, cast
 from unittest.mock import patch
 
 import polars as pl
+from dateutil.relativedelta import relativedelta
 
 from polars_smart_cache import smart_cache
 from polars_smart_cache._snowflake import _SnowflakeLazyFrame
@@ -34,13 +35,14 @@ class SmartCacheTests(unittest.TestCase):
             )
         )
 
-    def scan_by(self, columns, *, cache_key="test"):
+    def scan_by(self, columns, *, cache_key="test", ttl=None):
         return smart_cache(
             "SELECT * FROM EXAMPLE",
             "snowflake://example",
             partition_by=columns,
             cache_dir=self.root,
             cache_key=cache_key,
+            ttl=ttl,
         )
 
     def manifest(self, key="test"):
@@ -78,15 +80,108 @@ class SmartCacheTests(unittest.TestCase):
     def test_empty_snapshot_is_reused_and_refreshed_after_expiry(self):
         populated = self.rows
         self.rows = self.rows.clear()
-        self.assertTrue(self.scan_by("CATEGORY").collect().is_empty())
+        cached = self.scan_by("CATEGORY", ttl=timedelta(hours=1))
+        self.assertTrue(cached.collect().is_empty())
         self.remote.reset_mock()
-        self.assertTrue(self.scan_by("CATEGORY").collect().is_empty())
+        self.assertTrue(cached.collect().is_empty())
         self.remote.assert_not_called()
 
         self.expire(self.manifest())
         self.rows = populated
-        self.assertEqual(self.scan_by("CATEGORY").collect().height, 3)
+        self.assertEqual(cached.collect().height, 3)
         self.remote.assert_called()
+
+    def test_reads_old_entries_without_checking_expiry_when_ttl_is_none(self):
+        opts = {"partition_by": "CATEGORY", "cache_dir": self.root}
+        cases = (
+            (
+                "function",
+                smart_cache(
+                    "SELECT * FROM EXAMPLE",
+                    "snowflake://example",
+                    cache_key="function",
+                    **opts,
+                ),
+            ),
+            ("method", self.table().smart_cache(cache_key="method", ttl=None, **opts)),
+        )
+        for key, cached in cases:
+            with self.subTest(key=key):
+                self.assertEqual(cached.collect().height, 3)
+                self.expire(self.manifest(key))
+                with patch(
+                    "polars_smart_cache._hive_store.time",
+                    side_effect=AssertionError("cache consulted the clock"),
+                ):
+                    self.assertEqual(cached.collect().height, 3)
+
+    def test_ttl_expires_at_the_fixed_or_calendar_deadline(self):
+        written_at = datetime(2026, 1, 31, tzinfo=UTC).timestamp()
+        options = {"partition_by": "CATEGORY", "cache_dir": self.root}
+        cases = (
+            (
+                "fixed",
+                smart_cache(
+                    "SELECT * FROM EXAMPLE",
+                    "snowflake://example",
+                    cache_key="fixed",
+                    ttl="2h13m0.5s",
+                    **options,
+                ),
+                written_at
+                + timedelta(hours=2, minutes=13, seconds=0.5).total_seconds(),
+            ),
+            (
+                "calendar",
+                self.table().smart_cache(cache_key="calendar", ttl="1mo", **options),
+                datetime(2026, 2, 28, tzinfo=UTC).timestamp(),
+            ),
+            (
+                "relativedelta",
+                self.table().smart_cache(
+                    cache_key="relativedelta",
+                    ttl=relativedelta(months=1, days=2),
+                    **options,
+                ),
+                datetime(2026, 3, 2, tzinfo=UTC).timestamp(),
+            ),
+        )
+        for key, cached, deadline in cases:
+            with self.subTest(key=key):
+                with patch(
+                    "polars_smart_cache._hive_store.time", return_value=written_at
+                ):
+                    self.assertEqual(cached.collect().height, 3)
+                manifest = self.manifest(key)
+                snapshot = manifest.read_text()
+                with patch(
+                    "polars_smart_cache._hive_store.time", return_value=deadline - 1
+                ):
+                    self.assertEqual(cached.collect().height, 3)
+                self.assertEqual(manifest.read_text(), snapshot)
+                with patch(
+                    "polars_smart_cache._hive_store.time", return_value=deadline
+                ):
+                    self.assertEqual(cached.collect().height, 3)
+                (coverage,) = json.loads(manifest.read_text())["coverage"].values()
+                self.assertEqual(coverage["written_at"], deadline)
+
+    def test_rejects_invalid_ttls(self):
+        for ttl in (
+            "",
+            "0s",
+            "-2h",
+            "1.5mo",
+            "2m1h",
+            "1..2s",
+            relativedelta(),
+            relativedelta(months=-1),
+            relativedelta(day=1),
+        ):
+            with self.subTest(ttl=ttl), self.assertRaisesRegex(ValueError, "ttl"):
+                self.table().smart_cache(
+                    partition_by="CATEGORY", cache_key="invalid", ttl=ttl
+                )
 
     def test_connection_context_has_its_own_partitions(self):
         self.scan_by("CATEGORY", cache_key="first-context").collect()
@@ -111,7 +206,7 @@ class SmartCacheTests(unittest.TestCase):
         self.assertEqual(list(self.root.rglob("*.parquet")), [])
         self.assertEqual(self.scan_by("CATEGORY").collect().height, 3)
 
-    def test_hive_depth_follows_the_number_of_partition_columns(self):
+    def test_hive_folders_follow_the_given_partition_order(self):
         self.assertEqual(self.scan_by("CATEGORY").collect().height, 3)
         shallow = list(self.root.glob("test/*/CATEGORY=A/*.parquet"))
         self.assertEqual(len(shallow), 1)
@@ -120,11 +215,11 @@ class SmartCacheTests(unittest.TestCase):
             self.scan_by(["ID", "CATEGORY"], cache_key="nested").collect().height, 3
         )
         self.assertEqual(
-            len(list(self.root.glob("nested/*/CATEGORY=A/ID=*/*.parquet"))), 2
+            len(list(self.root.glob("nested/*/ID=*/CATEGORY=A/*.parquet"))), 2
         )
         self.remote.reset_mock()
         result = (
-            self.scan_by(("CATEGORY", "ID"), cache_key="nested")
+            self.scan_by(("ID", "CATEGORY"), cache_key="nested")
             .filter(pl.col("CATEGORY") == "A")
             .sort("DAY")
             .collect()
@@ -142,12 +237,11 @@ class SmartCacheTests(unittest.TestCase):
         )
 
     def test_hive_refresh_replaces_active_snapshot_including_removed_partitions(self):
-        self.assertEqual(self.scan_by("CATEGORY").collect().height, 3)
+        cached = self.scan_by("CATEGORY", ttl=timedelta(hours=1))
+        self.assertEqual(cached.collect().height, 3)
         self.expire(self.manifest())
         self.rows = self.rows.filter(pl.col("CATEGORY") == "A")
-        self.assertEqual(
-            self.scan_by("CATEGORY").collect()["CATEGORY"].to_list(), ["A", "A"]
-        )
+        self.assertEqual(cached.collect()["CATEGORY"].to_list(), ["A", "A"])
         self.assertEqual(len(list(self.root.glob("test/*/CATEGORY=*/*.parquet"))), 1)
 
     def test_pipe_caches_the_filtered_lazyframe_and_reuses_it(self):
@@ -173,6 +267,7 @@ class SmartCacheTests(unittest.TestCase):
             "partition_by": ["CATEGORY", "ID"],
             "cache_dir": self.root,
             "cache_key": "example",
+            "ttl": timedelta(hours=1),
         }
 
         def scan(*categories):
@@ -208,11 +303,17 @@ class SmartCacheTests(unittest.TestCase):
         )
 
     def test_same_table_has_one_hive_layout(self):
-        self.scan_by("CATEGORY").collect()
-        with self.assertRaisesRegex(
-            pl.exceptions.ComputeError, "different cache layout"
-        ):
-            self.scan_by(["CATEGORY", "ID"]).collect()
+        self.scan_by(["CATEGORY", "ID"]).collect()
+        self.remote.reset_mock()
+        for columns in ("CATEGORY", ["ID", "CATEGORY"]):
+            with (
+                self.subTest(columns=columns),
+                self.assertRaisesRegex(
+                    pl.exceptions.ComputeError, "different cache layout"
+                ),
+            ):
+                self.scan_by(columns).collect()
+        self.remote.assert_not_called()
 
     def test_upstream_non_partition_filter_has_its_own_cache(self):
         opts = {

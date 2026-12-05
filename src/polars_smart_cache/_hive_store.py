@@ -5,6 +5,7 @@ import json
 import os
 from collections.abc import Callable, Generator, Iterable
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import sleep, time
@@ -12,6 +13,7 @@ from typing import Any, TypedDict
 from uuid import uuid4
 
 import polars as pl
+from dateutil.relativedelta import relativedelta
 
 from ._partitions import CoverageScope
 
@@ -29,7 +31,9 @@ class Manifest(TypedDict):
 
 
 class HiveStore:
-    def __init__(self, data: Path, state: Path, signature: str, ttl: float) -> None:
+    def __init__(
+        self, data: Path, state: Path, signature: str, ttl: float | relativedelta | None
+    ) -> None:
         self.data = data
         self.state = state
         self.signature = signature
@@ -74,8 +78,23 @@ class HiveStore:
 
     def files(self, manifest: Manifest, slot: str) -> list[Path] | None:
         entry = manifest["coverage"].get(slot)
-        if entry is None or time() - entry["written_at"] >= self.ttl:
+        if entry is None:
             return None
+        if self.ttl is not None:
+            written_at = entry["written_at"]
+            now = time()
+            if isinstance(self.ttl, relativedelta):
+                written = datetime.fromtimestamp(written_at, UTC)
+                try:
+                    expires = written + self.ttl
+                except (OverflowError, ValueError):
+                    # The positive calendar TTL extends beyond datetime.max.
+                    pass
+                else:
+                    if datetime.fromtimestamp(now, UTC) >= expires:
+                        return None
+            elif now - written_at >= self.ttl:
+                return None
         paths = [self._path(name) for name in entry["files"]]
         return paths if all(path.is_file() for path in paths) else None
 
